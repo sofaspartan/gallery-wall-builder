@@ -1,0 +1,38 @@
+:root {
+  --font-display: 'Bricolage Grotesque', 'Segoe UI', sans-serif;
+  --font-ui: 'Figtree', 'Segoe UI', sans-serif;
+  --ink: #1e2420;
+  --muted: #5c675f;
+  --forest: #2f5d50;
+  --brass: #c4a06a;
+  --cream: #f7f3ea;
+  color-scheme: light;
+  font-family: var(--font-ui);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: #8a9084;
+  overflow-x: hidden;
+}
+
+button,
+input {
+  font: inherit;
+}

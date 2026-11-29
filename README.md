@@ -2,6 +2,8 @@
 
 Mobile-friendly 3D gallery wall visualizer. Place and customize picture frames on a wall with grid snap or free placement.
 
+**Live:** https://gallery-wall.netlify.app/
+
 ## Stack
 
 Vite · React · TypeScript · React Three Fiber · Three.js · Zustand
@@ -19,6 +21,10 @@ npm run dev
 npm run build
 npm run preview
 ```
+
+## Deploy (Netlify)
+
+Configured via `netlify.toml` (`npm run build` → `dist`). Production tracks `main`.
 
 ## Controls
 

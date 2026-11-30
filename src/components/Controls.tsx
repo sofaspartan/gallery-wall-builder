@@ -5,10 +5,13 @@ import {
   FRAME_COLORS,
   MAX_FRAME_IN,
   MAX_MAT_IN,
+  MAX_THICKNESS_IN,
   MIN_FRAME_IN,
   MIN_MAT_IN,
+  MIN_THICKNESS_IN,
   SNAP_GRID_PRESETS,
   STANDARD_FRAME_SIZES,
+  STANDARD_FRAME_THICKNESSES,
   STANDARD_MAT_BORDERS,
   type FrameShape,
   type FrameType,
@@ -43,6 +46,7 @@ export function Controls() {
   const [customW, setCustomW] = useState('')
   const [customH, setCustomH] = useState('')
   const [customMat, setCustomMat] = useState('')
+  const [customThickness, setCustomThickness] = useState('')
   const [customSnap, setCustomSnap] = useState(String(snapInches))
 
   useEffect(() => {
@@ -50,7 +54,8 @@ export function Controls() {
     setCustomW(formatInches(selected.width))
     setCustomH(formatInches(selected.height))
     setCustomMat(formatInches(selected.matWidth))
-  }, [selected?.id, selected?.width, selected?.height, selected?.matWidth])
+    setCustomThickness(formatInches(selected.frameThickness))
+  }, [selected?.id, selected?.width, selected?.height, selected?.matWidth, selected?.frameThickness])
 
   useEffect(() => {
     setCustomSnap(formatInches(snapInches))
@@ -66,6 +71,10 @@ export function Controls() {
 
   const matchedMatId =
     selected && STANDARD_MAT_BORDERS.find((m) => nearlyEqual(m.inches, selected.matWidth))?.id
+
+  const matchedThicknessId =
+    selected &&
+    STANDARD_FRAME_THICKNESSES.find((t) => nearlyEqual(t.inches, selected.frameThickness))?.id
 
   const applyCustomSize = () => {
     if (!selected) return
@@ -85,6 +94,15 @@ export function Controls() {
     const m = parseFloat(customMat)
     if (!Number.isFinite(m)) return
     updateFrame(selected.id, { matWidth: Math.max(MIN_MAT_IN, Math.min(MAX_MAT_IN, m)) })
+  }
+
+  const applyCustomThickness = () => {
+    if (!selected) return
+    const t = parseFloat(customThickness)
+    if (!Number.isFinite(t)) return
+    updateFrame(selected.id, {
+      frameThickness: Math.max(MIN_THICKNESS_IN, Math.min(MAX_THICKNESS_IN, t)),
+    })
   }
 
   const applyCustomSnap = () => {
@@ -203,6 +221,42 @@ export function Controls() {
                 </button>
               ))}
             </div>
+          </Field>
+
+          <Field label={`Thickness · ${formatInches(selected.frameThickness)}″`}>
+            <div className="chip-row wrap">
+              {STANDARD_FRAME_THICKNESSES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={matchedThicknessId === t.id ? 'chip active' : 'chip'}
+                  onClick={() => updateFrame(selected.id, { frameThickness: t.inches })}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <div className="inch-row">
+              <label className="inch-field">
+                <span>Custom</span>
+                <input
+                  type="number"
+                  min={MIN_THICKNESS_IN}
+                  max={MAX_THICKNESS_IN}
+                  step={0.125}
+                  inputMode="decimal"
+                  value={customThickness}
+                  onChange={(e) => setCustomThickness(e.target.value)}
+                  onBlur={applyCustomThickness}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') applyCustomThickness()
+                  }}
+                  aria-label="Custom frame thickness inches"
+                />
+                <span className="unit">in</span>
+              </label>
+            </div>
+            <p className="hint">Moulding face width — thin, medium, or thick for any style.</p>
           </Field>
 
           <Field label="Shape">

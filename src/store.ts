@@ -2,8 +2,11 @@ import { create } from 'zustand'
 import {
   ART_PRESETS,
   DEFAULT_SNAP_INCHES,
+  DEFAULT_THICKNESS_IN,
   MAX_FRAME_IN,
+  MAX_THICKNESS_IN,
   MIN_FRAME_IN,
+  MIN_THICKNESS_IN,
   WALL_IN,
   type FrameShape,
   type FrameType,
@@ -38,6 +41,7 @@ function createFrame(partial?: Partial<PictureFrame>): PictureFrame {
     matShape: shape === 'circle' ? 'circle' : 'rectangle',
     matColor: '#f3efe6',
     matWidth: 1.5,
+    frameThickness: DEFAULT_THICKNESS_IN,
     artId: ART_PRESETS[0].id,
     ...partial,
   }
@@ -111,12 +115,13 @@ const seed: PictureFrame[] = [
     x: -20,
     y: 5,
     shape: 'rectangle',
-    colorId: 'walnut',
+    colorId: 'champagne',
     frameType: 'bezel',
     artId: 'haze',
     width: 16,
     height: 20,
     matWidth: 2,
+    frameThickness: 1.5,
   }),
   createFrame({
     x: 4,
@@ -128,18 +133,20 @@ const seed: PictureFrame[] = [
     width: 12,
     height: 12,
     matWidth: 1.5,
+    frameThickness: 0.75,
   }),
   createFrame({
     x: 22,
     y: -3,
     shape: 'circle',
-    colorId: 'brass',
+    colorId: 'gilt',
     frameType: 'victorian',
     matShape: 'circle',
     artId: 'dusk',
     width: 14,
     height: 14,
     matWidth: 1.5,
+    frameThickness: 1.75,
   }),
 ]
 
@@ -176,6 +183,12 @@ export const useGalleryStore = create<GalleryState>((set, get) => ({
         if (patch.height != null) next.height = clampSize(patch.height)
         if (patch.matWidth != null) {
           next.matWidth = Math.max(0.25, Math.min(6, patch.matWidth))
+        }
+        if (patch.frameThickness != null) {
+          next.frameThickness = Math.max(
+            MIN_THICKNESS_IN,
+            Math.min(MAX_THICKNESS_IN, patch.frameThickness),
+          )
         }
         // Keep circle / square aspect
         if (patch.shape === 'circle' || patch.shape === 'square') {

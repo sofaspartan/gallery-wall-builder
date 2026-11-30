@@ -54,6 +54,8 @@ export interface PictureFrame {
   matColor: string
   /** Mat border width in inches */
   matWidth: number
+  /** Moulding face width in inches (variable thickness) */
+  frameThickness: number
   artId: string
   /** Object URL for uploaded image, if any */
   artUrl?: string
@@ -67,6 +69,9 @@ export const FRAME_COLORS: FrameColor[] = [
   { id: 'white', label: 'White', hex: '#f5f2eb', kind: 'solid' },
   { id: 'black', label: 'Black', hex: '#1c1c1c', kind: 'solid' },
   { id: 'brass', label: 'Brass', hex: '#b8956c', kind: 'solid' },
+  { id: 'champagne', label: 'Champagne', hex: '#d4c4ae', kind: 'solid' },
+  { id: 'silver', label: 'Silver', hex: '#c5cbd3', kind: 'solid' },
+  { id: 'gilt', label: 'Gilt', hex: '#c9a24a', kind: 'solid' },
   { id: 'navy', label: 'Navy', hex: '#1e3a5f', kind: 'solid' },
   { id: 'sage', label: 'Sage', hex: '#6b7f6a', kind: 'solid' },
   { id: 'terracotta', label: 'Clay', hex: '#a65d4e', kind: 'solid' },
@@ -110,6 +115,22 @@ export const STANDARD_MAT_BORDERS: { id: string; label: string; inches: number }
   { id: '3', label: '3″', inches: 3 },
   { id: '4', label: '4″', inches: 4 },
 ]
+
+/** Common moulding face widths / frame thickness (inches) */
+export const STANDARD_FRAME_THICKNESSES: { id: string; label: string; inches: number }[] = [
+  { id: '0.5', label: '½″', inches: 0.5 },
+  { id: '0.75', label: '¾″', inches: 0.75 },
+  { id: '1', label: '1″', inches: 1 },
+  { id: '1.25', label: '1¼″', inches: 1.25 },
+  { id: '1.5', label: '1½″', inches: 1.5 },
+  { id: '2', label: '2″', inches: 2 },
+  { id: '2.5', label: '2½″', inches: 2.5 },
+  { id: '3', label: '3″', inches: 3 },
+]
+
+export const MIN_THICKNESS_IN = 0.25
+export const MAX_THICKNESS_IN = 4
+export const DEFAULT_THICKNESS_IN = 1.25
 
 /** Preset snap grid steps in inches */
 export const SNAP_GRID_PRESETS = [0.25, 0.5, 1, 2, 3, 6] as const

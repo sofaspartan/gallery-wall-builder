@@ -1,20 +1,102 @@
-import { useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useGalleryStore } from '../store'
-import { ART_PRESETS, FRAME_COLORS, type FrameShape, type FrameType, type MatShape } from '../types'
+import {
+  ART_PRESETS,
+  FRAME_COLORS,
+  MAX_FRAME_IN,
+  MAX_MAT_IN,
+  MIN_FRAME_IN,
+  MIN_MAT_IN,
+  SNAP_GRID_PRESETS,
+  STANDARD_FRAME_SIZES,
+  STANDARD_MAT_BORDERS,
+  type FrameShape,
+  type FrameType,
+  type MatShape,
+} from '../types'
+
+function nearlyEqual(a: number, b: number, eps = 0.051) {
+  return Math.abs(a - b) < eps
+}
+
+function formatInches(n: number) {
+  const rounded = Math.round(n * 100) / 100
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')
+}
 
 export function Controls() {
   const frames = useGalleryStore((s) => s.frames)
   const selectedId = useGalleryStore((s) => s.selectedId)
   const placementMode = useGalleryStore((s) => s.placementMode)
+  const snapInches = useGalleryStore((s) => s.snapInches)
   const addFrame = useGalleryStore((s) => s.addFrame)
   const updateFrame = useGalleryStore((s) => s.updateFrame)
   const removeSelected = useGalleryStore((s) => s.removeSelected)
   const setPlacementMode = useGalleryStore((s) => s.setPlacementMode)
+  const setSnapInches = useGalleryStore((s) => s.setSnapInches)
   const setArtUpload = useGalleryStore((s) => s.setArtUpload)
   const selectFrame = useGalleryStore((s) => s.selectFrame)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const selected = frames.find((f) => f.id === selectedId) ?? null
+
+  const [customW, setCustomW] = useState('')
+  const [customH, setCustomH] = useState('')
+  const [customMat, setCustomMat] = useState('')
+  const [customSnap, setCustomSnap] = useState(String(snapInches))
+
+  useEffect(() => {
+    if (!selected) return
+    setCustomW(formatInches(selected.width))
+    setCustomH(formatInches(selected.height))
+    setCustomMat(formatInches(selected.matWidth))
+  }, [selected?.id, selected?.width, selected?.height, selected?.matWidth])
+
+  useEffect(() => {
+    setCustomSnap(formatInches(snapInches))
+  }, [snapInches])
+
+  const matchedSizeId =
+    selected &&
+    STANDARD_FRAME_SIZES.find(
+      (s) =>
+        (nearlyEqual(s.width, selected.width) && nearlyEqual(s.height, selected.height)) ||
+        (nearlyEqual(s.width, selected.height) && nearlyEqual(s.height, selected.width)),
+    )?.id
+
+  const matchedMatId =
+    selected && STANDARD_MAT_BORDERS.find((m) => nearlyEqual(m.inches, selected.matWidth))?.id
+
+  const applyCustomSize = () => {
+    if (!selected) return
+    const w = parseFloat(customW)
+    const h = parseFloat(customH)
+    if (!Number.isFinite(w) || !Number.isFinite(h)) return
+    if (selected.shape === 'circle' || selected.shape === 'square') {
+      const side = Math.max(w, h)
+      updateFrame(selected.id, { width: side, height: side })
+    } else {
+      updateFrame(selected.id, { width: w, height: h })
+    }
+  }
+
+  const applyCustomMat = () => {
+    if (!selected) return
+    const m = parseFloat(customMat)
+    if (!Number.isFinite(m)) return
+    updateFrame(selected.id, { matWidth: Math.max(MIN_MAT_IN, Math.min(MAX_MAT_IN, m)) })
+  }
+
+  const applyCustomSnap = () => {
+    const v = parseFloat(customSnap)
+    if (!Number.isFinite(v)) return
+    setSnapInches(v)
+  }
+
+  const sizePresets =
+    selected?.shape === 'circle' || selected?.shape === 'square'
+      ? STANDARD_FRAME_SIZES.filter((s) => s.square || s.width === s.height)
+      : STANDARD_FRAME_SIZES
 
   return (
     <aside className="panel" aria-label="Frame controls">
@@ -46,6 +128,43 @@ export function Controls() {
           Free place
         </button>
       </div>
+
+      {placementMode === 'snap' && (
+        <Field label={`Snap grid · ${formatInches(snapInches)}″`}>
+          <div className="chip-row wrap">
+            {SNAP_GRID_PRESETS.map((n) => (
+              <button
+                key={n}
+                type="button"
+                className={nearlyEqual(snapInches, n) ? 'chip active' : 'chip'}
+                onClick={() => setSnapInches(n)}
+              >
+                {formatInches(n)}″
+              </button>
+            ))}
+          </div>
+          <div className="inch-row">
+            <label className="inch-field">
+              <span>Custom</span>
+              <input
+                type="number"
+                min={0.125}
+                max={12}
+                step={0.125}
+                inputMode="decimal"
+                value={customSnap}
+                onChange={(e) => setCustomSnap(e.target.value)}
+                onBlur={applyCustomSnap}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') applyCustomSnap()
+                }}
+                aria-label="Custom snap grid inches"
+              />
+              <span className="unit">in</span>
+            </label>
+          </div>
+        </Field>
+      )}
 
       {frames.length > 0 && (
         <div className="frame-strip" aria-label="Frames">
@@ -123,36 +242,71 @@ export function Controls() {
             </div>
           </Field>
 
-          <Field label={`Size · ${selected.width.toFixed(1)}×${selected.height.toFixed(1)}`}>
-            <input
-              type="range"
-              min={0.7}
-              max={2.2}
-              step={0.05}
-              value={selected.width}
-              onChange={(e) => {
-                const w = parseFloat(e.target.value)
-                if (selected.shape === 'circle' || selected.shape === 'square') {
-                  updateFrame(selected.id, { width: w, height: w })
-                } else {
-                  const ratio = selected.height / selected.width
-                  updateFrame(selected.id, { width: w, height: Math.max(0.6, w * ratio) })
-                }
-              }}
-            />
-            {selected.shape === 'rectangle' && (
-              <input
-                type="range"
-                min={0.6}
-                max={2.0}
-                step={0.05}
-                value={selected.height}
-                aria-label="Height"
-                onChange={(e) =>
-                  updateFrame(selected.id, { height: parseFloat(e.target.value) })
-                }
-              />
-            )}
+          <Field
+            label={`Frame size · ${formatInches(selected.width)}×${formatInches(selected.height)}″`}
+          >
+            <div className="chip-row wrap">
+              {sizePresets.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={matchedSizeId === s.id ? 'chip active' : 'chip'}
+                  onClick={() => {
+                    if (selected.shape === 'circle' || selected.shape === 'square') {
+                      const side = s.width
+                      updateFrame(selected.id, { width: side, height: side })
+                    } else {
+                      updateFrame(selected.id, { width: s.width, height: s.height })
+                    }
+                  }}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            <div className="inch-row">
+              <label className="inch-field">
+                <span>W</span>
+                <input
+                  type="number"
+                  min={MIN_FRAME_IN}
+                  max={MAX_FRAME_IN}
+                  step={0.25}
+                  inputMode="decimal"
+                  value={customW}
+                  onChange={(e) => setCustomW(e.target.value)}
+                  onBlur={applyCustomSize}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') applyCustomSize()
+                  }}
+                  aria-label="Custom width inches"
+                />
+                <span className="unit">in</span>
+              </label>
+              <span className="inch-x" aria-hidden>
+                ×
+              </span>
+              <label className="inch-field">
+                <span>H</span>
+                <input
+                  type="number"
+                  min={MIN_FRAME_IN}
+                  max={MAX_FRAME_IN}
+                  step={0.25}
+                  inputMode="decimal"
+                  value={customH}
+                  disabled={selected.shape === 'circle' || selected.shape === 'square'}
+                  onChange={(e) => setCustomH(e.target.value)}
+                  onBlur={applyCustomSize}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') applyCustomSize()
+                  }}
+                  aria-label="Custom height inches"
+                />
+                <span className="unit">in</span>
+              </label>
+            </div>
+            <p className="hint">Drag the brass side handles on the wall to resize.</p>
           </Field>
 
           <Field label="Mat">
@@ -185,19 +339,39 @@ export function Controls() {
                 />
               ))}
             </div>
-            <label className="range-label">
-              Mat width
-              <input
-                type="range"
-                min={0.02}
-                max={0.18}
-                step={0.01}
-                value={selected.matWidth}
-                onChange={(e) =>
-                  updateFrame(selected.id, { matWidth: parseFloat(e.target.value) })
-                }
-              />
-            </label>
+            <p className="sub-label">Border · {formatInches(selected.matWidth)}″</p>
+            <div className="chip-row wrap">
+              {STANDARD_MAT_BORDERS.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={matchedMatId === m.id ? 'chip active' : 'chip'}
+                  onClick={() => updateFrame(selected.id, { matWidth: m.inches })}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            <div className="inch-row">
+              <label className="inch-field">
+                <span>Custom</span>
+                <input
+                  type="number"
+                  min={MIN_MAT_IN}
+                  max={MAX_MAT_IN}
+                  step={0.25}
+                  inputMode="decimal"
+                  value={customMat}
+                  onChange={(e) => setCustomMat(e.target.value)}
+                  onBlur={applyCustomMat}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') applyCustomMat()
+                  }}
+                  aria-label="Custom mat border inches"
+                />
+                <span className="unit">in</span>
+              </label>
+            </div>
           </Field>
 
           <Field label="Picture">

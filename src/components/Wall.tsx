@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
-import { WALL } from '../types'
+import { WALL, WALL_IN, inchesToWorld } from '../types'
 import { useGalleryStore } from '../store'
 
 export function Wall() {
@@ -67,24 +67,42 @@ export function Wall() {
 }
 
 function SnapGrid() {
+  const snapInches = useGalleryStore((s) => s.snapInches)
+
   const lines = useMemo(() => {
     const pts: number[] = []
-    const step = 0.7
-    for (let x = -WALL.width / 2 + 0.5; x <= WALL.width / 2 - 0.5; x += step) {
-      pts.push(x, -WALL.height / 2 + 0.4, WALL.depth / 2 + 0.002, x, WALL.height / 2 - 0.3, WALL.depth / 2 + 0.002)
+    const stepIn = Math.max(0.25, snapInches)
+    const marginX = inchesToWorld(4)
+    const marginY = inchesToWorld(4)
+    const z = WALL.depth / 2 + 0.002
+    const halfW = WALL.width / 2
+    const halfH = WALL.height / 2
+
+    // Align grid to wall center in inches
+    const startXIn = -Math.floor(WALL_IN.width / 2 / stepIn) * stepIn
+    const startYIn = -Math.floor(WALL_IN.height / 2 / stepIn) * stepIn
+
+    for (let xIn = startXIn; xIn <= WALL_IN.width / 2; xIn += stepIn) {
+      const x = inchesToWorld(xIn)
+      if (Math.abs(x) > halfW - marginX) continue
+      pts.push(x, -halfH + marginY, z, x, halfH - marginY, z)
     }
-    for (let y = -WALL.height / 2 + 0.5; y <= WALL.height / 2 - 0.4; y += step) {
-      pts.push(-WALL.width / 2 + 0.4, y, WALL.depth / 2 + 0.002, WALL.width / 2 - 0.4, y, WALL.depth / 2 + 0.002)
+    for (let yIn = startYIn; yIn <= WALL_IN.height / 2; yIn += stepIn) {
+      const y = inchesToWorld(yIn)
+      if (Math.abs(y) > halfH - marginY) continue
+      pts.push(-halfW + marginX, y, z, halfW - marginX, y, z)
     }
     return new Float32Array(pts)
-  }, [])
+  }, [snapInches])
+
+  if (lines.length < 6) return null
 
   return (
     <lineSegments>
       <bufferGeometry>
         <bufferAttribute attach="attributes-position" args={[lines, 3]} />
       </bufferGeometry>
-      <lineBasicMaterial color="#2f5d50" transparent opacity={0.12} />
+      <lineBasicMaterial color="#2f5d50" transparent opacity={0.14} />
     </lineSegments>
   )
 }

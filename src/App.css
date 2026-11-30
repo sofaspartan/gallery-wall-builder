@@ -220,6 +220,68 @@ input[type='range'] {
   color: var(--muted);
 }
 
+.sub-label {
+  margin: 0.55rem 0 0.35rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.hint {
+  margin: 0.45rem 0 0;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.inch-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.5rem;
+}
+
+.inch-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.45);
+  border: 1px solid rgba(47, 93, 80, 0.18);
+  border-radius: 0.45rem;
+  padding: 0.28rem 0.5rem;
+}
+
+.inch-field input {
+  width: 3.6rem;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 0.85rem;
+  padding: 0.15rem 0;
+}
+
+.inch-field input:disabled {
+  opacity: 0.45;
+}
+
+.inch-field input:focus {
+  outline: none;
+}
+
+.inch-field .unit {
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.inch-x {
+  color: var(--muted);
+  font-weight: 600;
+}
+
 .upload-row {
   margin-top: 0.35rem;
 }

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 
 const metalCache = new Map<string, THREE.CanvasTexture>()
 const giltCache = new Map<string, THREE.CanvasTexture>()
-const TEX_REV = 'v2'
+const TEX_REV = 'v3'
 
 function hexToRgb(hex: string) {
   const h = hex.replace('#', '')
@@ -77,36 +77,35 @@ export function getGiltOrnamentMap(hex: string) {
   const ctx = canvas.getContext('2d')!
   const { r, g, b } = hexToRgb(hex)
 
-  // Warm mid-gilt ground (not umber — reference is gold leaf overall)
-  ctx.fillStyle = `rgb(${clamp(r + 18)},${clamp(g + 8)},${clamp(b)})`
+  // Mid gilt with patina recesses (ref: bright ridges, dark brown undercuts)
+  ctx.fillStyle = `rgb(${clamp(r + 10)},${clamp(g + 4)},${clamp(b)})`
   ctx.fillRect(0, 0, size, size)
 
-  // Stippled sandy / burnished ground
-  for (let i = 0; i < 2800; i++) {
+  for (let i = 0; i < 3200; i++) {
     const x = Math.random() * size
     const y = Math.random() * size
-    const lift = (Math.random() - 0.25) * 48
-    ctx.fillStyle = `rgba(${clamp(r + lift)},${clamp(g + lift * 0.9)},${clamp(b + lift * 0.45)},0.4)`
-    ctx.fillRect(x, y, 1.4, 1.4)
+    const lift = (Math.random() - 0.35) * 55
+    ctx.fillStyle = `rgba(${clamp(r + lift)},${clamp(g + lift * 0.85)},${clamp(b + lift * 0.4)},0.45)`
+    ctx.fillRect(x, y, 1.5, 1.5)
   }
 
-  const period = 72
+  const period = 64
   for (let x0 = -period; x0 < size + period; x0 += period) {
-    drawAcanthusScroll(ctx, x0 + period * 0.5, size * 0.5, period * 0.42, r, g, b)
+    drawAcanthusScroll(ctx, x0 + period * 0.5, size * 0.5, period * 0.46, r, g, b)
   }
 
-  // Soft undercut channels only (keep face reading as gilt)
+  // Darker undercuts at band edges for carved depth
   const grad = ctx.createLinearGradient(0, 0, 0, size)
-  grad.addColorStop(0, 'rgba(40,12,0,0.28)')
-  grad.addColorStop(0.1, 'rgba(40,12,0,0)')
-  grad.addColorStop(0.9, 'rgba(40,12,0,0)')
-  grad.addColorStop(1, 'rgba(40,12,0,0.28)')
+  grad.addColorStop(0, 'rgba(30,6,0,0.42)')
+  grad.addColorStop(0.14, 'rgba(30,6,0,0)')
+  grad.addColorStop(0.86, 'rgba(30,6,0,0)')
+  grad.addColorStop(1, 'rgba(30,6,0,0.42)')
   ctx.fillStyle = grad
   ctx.fillRect(0, 0, size, size)
 
   const tex = new THREE.CanvasTexture(canvas)
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping
-  tex.repeat.set(5, 1.15)
+  tex.repeat.set(4.5, 1.1)
   tex.colorSpace = THREE.SRGBColorSpace
   tex.anisotropy = 4
   giltCache.set(key, tex)
@@ -125,30 +124,34 @@ function drawAcanthusScroll(
   ctx.save()
   ctx.translate(cx, cy)
 
-  // Central rib — bright burnish
-  ctx.strokeStyle = `rgb(${clamp(r + 90)},${clamp(g + 70)},${clamp(b + 35)})`
-  ctx.lineWidth = scale * 0.12
+  // Dark carved recesses first, then bright leaf faces
+  ctx.fillStyle = `rgba(${clamp(r - 55)},${clamp(g - 65)},${clamp(b - 40)},0.55)`
   ctx.beginPath()
-  ctx.moveTo(-scale * 0.9, 0)
-  ctx.quadraticCurveTo(0, -scale * 0.15, scale * 0.9, 0)
+  ctx.ellipse(0, 0, scale * 0.95, scale * 0.55, 0, 0, Math.PI * 2)
+  ctx.fill()
+
+  ctx.strokeStyle = `rgb(${clamp(r + 100)},${clamp(g + 80)},${clamp(b + 40)})`
+  ctx.lineWidth = scale * 0.14
+  ctx.beginPath()
+  ctx.moveTo(-scale * 0.92, 0)
+  ctx.quadraticCurveTo(0, -scale * 0.18, scale * 0.92, 0)
   ctx.stroke()
 
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 4; i++) {
-      const t = (i + 0.5) / 4
-      const lx = -scale * 0.75 + t * scale * 1.5
-      const ly = side * scale * (0.15 + t * 0.35)
-      // Alternate highlight leaf vs soft recess (still gilt, not brown wood)
+    for (let i = 0; i < 5; i++) {
+      const t = (i + 0.5) / 5
+      const lx = -scale * 0.8 + t * scale * 1.6
+      const ly = side * scale * (0.12 + t * 0.4)
       ctx.fillStyle =
         i % 2 === 0
-          ? `rgb(${clamp(r + 85)},${clamp(g + 65)},${clamp(b + 25)})`
-          : `rgb(${clamp(r - 8)},${clamp(g - 18)},${clamp(b - 12)})`
+          ? `rgb(${clamp(r + 95)},${clamp(g + 72)},${clamp(b + 28)})`
+          : `rgb(${clamp(r - 20)},${clamp(g - 32)},${clamp(b - 22)})`
       ctx.beginPath()
-      ctx.ellipse(lx, ly, scale * 0.28, scale * 0.14, side * 0.6 + t, 0, Math.PI * 2)
+      ctx.ellipse(lx, ly, scale * 0.3, scale * 0.15, side * 0.65 + t * 0.4, 0, Math.PI * 2)
       ctx.fill()
-      ctx.fillStyle = `rgba(255,236,190,${0.35 + (i % 2) * 0.25})`
+      ctx.fillStyle = `rgba(255,236,190,${0.4 + (i % 2) * 0.28})`
       ctx.beginPath()
-      ctx.ellipse(lx + side * scale * 0.12, ly - side * scale * 0.05, scale * 0.1, scale * 0.06, 0, 0, Math.PI * 2)
+      ctx.ellipse(lx + side * scale * 0.1, ly - side * scale * 0.04, scale * 0.1, scale * 0.055, 0, 0, Math.PI * 2)
       ctx.fill()
     }
   }
@@ -168,5 +171,6 @@ export function isMetallicColor(colorId: string) {
 export function mouldingDepthInches(type: 'simple' | 'bezel' | 'victorian', thicknessIn: number) {
   if (type === 'simple') return Math.max(0.25, thicknessIn * 0.55)
   if (type === 'bezel') return Math.max(0.35, thicknessIn * 0.72)
-  return Math.max(0.45, thicknessIn * 0.65)
+  // Chunkier silhouette to match Victorian ref (~0.65–0.7× face)
+  return Math.max(0.5, thicknessIn * 0.7)
 }

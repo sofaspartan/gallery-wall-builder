@@ -22,14 +22,18 @@ const BEZEL_TIERS: Tier[] = [
   { o0: 0.82, o1: 1.0, z0: 0.4, z1: 0.72 },
 ]
 
-/** Victorian profile: rim → acanthus mass → quirk → torus → bead channel → sight lip */
+/**
+ * Victorian profile from reference (outer → sight):
+ * thin rim → wide high-relief acanthus (~half face) → quirk → bright torus →
+ * dense bead band → flat sight lip
+ */
 const VICTORIAN_TIERS: Tier[] = [
-  { o0: 0, o1: 0.06, z0: 0.35, z1: 0.55 },
-  { o0: 0.06, o1: 0.52, z0: 0.4, z1: 0.95, bevel: true, ornament: true },
-  { o0: 0.52, o1: 0.58, z0: 0.22, z1: 0.38 },
-  { o0: 0.58, o1: 0.72, z0: 0.48, z1: 0.88, bevel: true },
-  { o0: 0.72, o1: 0.88, z0: 0.3, z1: 0.52 },
-  { o0: 0.88, o1: 1.0, z0: 0.25, z1: 0.42 },
+  { o0: 0, o1: 0.05, z0: 0.42, z1: 0.62 },
+  { o0: 0.05, o1: 0.54, z0: 0.38, z1: 1.0, bevel: true, ornament: true },
+  { o0: 0.54, o1: 0.6, z0: 0.2, z1: 0.36 },
+  { o0: 0.6, o1: 0.72, z0: 0.52, z1: 0.92, bevel: true },
+  { o0: 0.72, o1: 0.9, z0: 0.28, z1: 0.5 },
+  { o0: 0.9, o1: 1.0, z0: 0.22, z1: 0.4 },
 ]
 
 function makeRectRingShape(outerW: number, outerH: number, innerW: number, innerH: number) {
@@ -277,14 +281,16 @@ function VictorianBeads({
   material: THREE.Material
   circle: boolean
 }) {
-  const beadR = moulding * 0.055
-  const mid = (0.72 + 0.88) / 2
-  const z = depth * 0.55
+  // Dense pearl row on the inner decorative band (ref: closely packed spheres)
+  const beadR = moulding * 0.072
+  const mid = (0.72 + 0.9) / 2
+  const z = depth * 0.62
   const beads = useMemo(() => {
     const items: { x: number; y: number }[] = []
+    const spacing = beadR * 2.15
     if (circle) {
       const r = width / 2 - moulding * mid
-      const n = Math.max(16, Math.round((2 * Math.PI * r) / (beadR * 2.6)))
+      const n = Math.max(24, Math.round((2 * Math.PI * r) / spacing))
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2
         items.push({ x: Math.cos(a) * r, y: Math.sin(a) * r })
@@ -296,12 +302,11 @@ function VictorianBeads({
     const right = width / 2 - inset
     const bottom = -height / 2 + inset
     const top = height / 2 - inset
-    const spacing = beadR * 2.55
     const pushLine = (x0: number, y0: number, x1: number, y1: number) => {
       const dx = x1 - x0
       const dy = y1 - y0
       const len = Math.hypot(dx, dy)
-      const n = Math.max(2, Math.floor(len / spacing))
+      const n = Math.max(3, Math.floor(len / spacing))
       for (let i = 1; i < n; i++) {
         const t = i / n
         items.push({ x: x0 + dx * t, y: y0 + dy * t })
@@ -318,13 +323,14 @@ function VictorianBeads({
     <group>
       {beads.map((p, i) => (
         <mesh key={i} position={[p.x, p.y, z]} material={material} castShadow>
-          <sphereGeometry args={[beadR, 10, 8]} />
+          <sphereGeometry args={[beadR, 12, 10]} />
         </mesh>
       ))}
     </group>
   )
 }
 
+/** Fan-like acanthus crest at each miter (ref: denser leaf mass across the corner) */
 function VictorianCornerCrests({
   width,
   height,
@@ -340,44 +346,54 @@ function VictorianCornerCrests({
 }) {
   const hw = width / 2
   const hh = height / 2
-  const inset = moulding * 0.28
-  const z = depth * 0.78
-  const leaf = moulding * 0.22
-  const corners: [number, number][] = [
-    [-hw + inset, hh - inset],
-    [hw - inset, hh - inset],
-    [-hw + inset, -hh + inset],
-    [hw - inset, -hh + inset],
+  const inset = moulding * 0.3
+  const z = depth * 0.86
+  const leaf = moulding * 0.28
+  const corners: { pos: [number, number]; diag: number }[] = [
+    { pos: [-hw + inset, hh - inset], diag: (-Math.PI * 3) / 4 },
+    { pos: [hw - inset, hh - inset], diag: -Math.PI / 4 },
+    { pos: [-hw + inset, -hh + inset], diag: (Math.PI * 3) / 4 },
+    { pos: [hw - inset, -hh + inset], diag: Math.PI / 4 },
   ]
   return (
     <group>
-      {corners.map(([x, y], i) => (
-        <group key={i} position={[x, y, z]}>
-          <mesh material={material} castShadow>
-            <sphereGeometry args={[leaf * 0.85, 12, 10]} />
+      {corners.map(({ pos, diag }, i) => (
+        <group key={i} position={[pos[0], pos[1], z]} rotation={[0, 0, diag]}>
+          <mesh material={material} castShadow position={[0, 0, leaf * 0.05]}>
+            <sphereGeometry args={[leaf * 0.7, 12, 10]} />
           </mesh>
-          {[0, 1, 2, 3, 4].map((k) => {
-            const a = (k / 5) * Math.PI * 2 + i * 0.2
-            return (
-              <mesh
-                key={k}
-                position={[Math.cos(a) * leaf * 0.7, Math.sin(a) * leaf * 0.7, leaf * 0.15]}
-                rotation={[0, 0, a]}
-                scale={[1.4, 0.55, 0.7]}
-                material={material}
-                castShadow
-              >
-                <sphereGeometry args={[leaf * 0.45, 10, 8]} />
-              </mesh>
-            )
-          })}
+          {[-1, -0.5, 0, 0.5, 1].map((s, k) => (
+            <mesh
+              key={k}
+              position={[leaf * 0.55, s * leaf * 0.55, leaf * 0.12]}
+              rotation={[0.25, 0, s * 0.55]}
+              scale={[1.7, 0.45, 0.75]}
+              material={material}
+              castShadow
+            >
+              <sphereGeometry args={[leaf * 0.42, 10, 8]} />
+            </mesh>
+          ))}
+          {[-0.7, 0, 0.7].map((s, k) => (
+            <mesh
+              key={`o${k}`}
+              position={[leaf * 0.15, s * leaf * 0.75, leaf * 0.2]}
+              rotation={[0.15, 0, s * 0.9]}
+              scale={[1.2, 0.4, 0.65]}
+              material={material}
+              castShadow
+            >
+              <sphereGeometry args={[leaf * 0.32, 10, 8]} />
+            </mesh>
+          ))}
         </group>
       ))}
     </group>
   )
 }
 
-function VictorianLeafPips({
+/** Repeating high-relief acanthus scrolls along the primary band (~0.85× moulding spacing) */
+function VictorianAcanthusScrolls({
   width,
   height,
   moulding,
@@ -392,18 +408,18 @@ function VictorianLeafPips({
   material: THREE.Material
   circle: boolean
 }) {
-  const mid = (0.06 + 0.52) / 2
-  const z = depth * 0.88
-  const pipR = moulding * 0.07
-  const pips = useMemo(() => {
+  const mid = (0.05 + 0.54) / 2
+  const z = depth * 0.92
+  const unit = moulding * 0.85
+  const leafR = moulding * 0.1
+  const scrolls = useMemo(() => {
     const items: { x: number; y: number; a: number }[] = []
-    const spacing = moulding * 0.9
     if (circle) {
       const r = width / 2 - moulding * mid
-      const n = Math.max(12, Math.round((2 * Math.PI * r) / spacing))
+      const n = Math.max(14, Math.round((2 * Math.PI * r) / unit))
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2
-        items.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, a })
+        items.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, a: a + Math.PI / 2 })
       }
       return items
     }
@@ -416,10 +432,10 @@ function VictorianLeafPips({
       const dx = x1 - x0
       const dy = y1 - y0
       const len = Math.hypot(dx, dy)
-      const n = Math.max(0, Math.floor(len / spacing) - 1)
+      const n = Math.max(0, Math.floor(len / unit) - 1)
       for (let i = 1; i <= n; i++) {
         const t = i / (n + 1)
-        if (t < 0.14 || t > 0.86) continue
+        if (t < 0.16 || t > 0.84) continue
         items.push({ x: x0 + dx * t, y: y0 + dy * t, a })
       }
     }
@@ -428,21 +444,37 @@ function VictorianLeafPips({
     push(right, bottom, left, bottom, Math.PI)
     push(left, bottom, left, top, -Math.PI / 2)
     return items
-  }, [width, height, moulding, mid, circle])
+  }, [width, height, moulding, mid, unit, circle])
 
   return (
     <group>
-      {pips.map((p, i) => (
-        <mesh
-          key={i}
-          position={[p.x, p.y, z]}
-          rotation={[0.35, 0, p.a]}
-          scale={[1.55, 0.65, 0.9]}
-          material={material}
-          castShadow
-        >
-          <sphereGeometry args={[pipR, 10, 8]} />
-        </mesh>
+      {scrolls.map((p, i) => (
+        <group key={i} position={[p.x, p.y, z]} rotation={[0, 0, p.a]}>
+          {/* Central rib */}
+          <mesh
+            position={[0, 0, leafR * 0.15]}
+            scale={[2.2, 0.35, 0.7]}
+            material={material}
+            castShadow
+          >
+            <sphereGeometry args={[leafR * 0.55, 10, 8]} />
+          </mesh>
+          {/* Fan leaves either side */}
+          {[-1, 1].map((side) =>
+            [0.35, 0.7, 1.05].map((along, k) => (
+              <mesh
+                key={`${side}-${k}`}
+                position={[along * leafR * 0.9 - leafR * 0.9, side * leafR * (0.55 + k * 0.15), leafR * 0.25]}
+                rotation={[0.4, 0, side * (0.4 + k * 0.15)]}
+                scale={[1.65, 0.42, 0.8]}
+                material={material}
+                castShadow
+              >
+                <sphereGeometry args={[leafR * 0.48, 10, 8]} />
+              </mesh>
+            )),
+          )}
+        </group>
       ))}
     </group>
   )
@@ -471,7 +503,7 @@ export function VictorianMoulding({
         const b = tierBounds(width, height, moulding, tier, circle)
         const tierDepth = Math.max(0.002, depth * (tier.z1 - tier.z0))
         const z = depth * tier.z0
-        const bevelSize = moulding * (tier.o1 - tier.o0) * 0.18
+        const bevelSize = moulding * (tier.o1 - tier.o0) * (tier.ornament ? 0.28 : 0.16)
         const mat = tier.ornament ? ornamentMaterial : material
         if (circle) {
           return (
@@ -510,7 +542,7 @@ export function VictorianMoulding({
         material={material}
         circle={circle}
       />
-      <VictorianLeafPips
+      <VictorianAcanthusScrolls
         width={width}
         height={height}
         moulding={moulding}

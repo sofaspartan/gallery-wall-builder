@@ -159,11 +159,13 @@ export function PictureFrameMesh({ frame }: Props) {
       })
     }
     if (frame.frameType === 'victorian') {
-      return new THREE.MeshStandardMaterial({
+      return new THREE.MeshPhysicalMaterial({
         color,
-        roughness: 0.3,
-        metalness: metallic ? 0.92 : 0.55,
-        envMapIntensity: 1.35,
+        roughness: metallic ? 0.28 : 0.45,
+        metalness: metallic ? 0.93 : 0.4,
+        envMapIntensity: 1.5,
+        clearcoat: metallic ? 0.25 : 0.05,
+        clearcoatRoughness: 0.4,
       })
     }
     return new THREE.MeshStandardMaterial({
@@ -175,12 +177,14 @@ export function PictureFrameMesh({ frame }: Props) {
 
   const ornamentMat = useMemo(() => {
     if (frame.frameType !== 'victorian') return frameMat
-    return new THREE.MeshStandardMaterial({
+    return new THREE.MeshPhysicalMaterial({
       color,
       map: getGiltOrnamentMap(color),
-      roughness: 0.32,
-      metalness: metallic ? 0.94 : 0.45,
-      envMapIntensity: 1.4,
+      roughness: metallic ? 0.3 : 0.48,
+      metalness: metallic ? 0.94 : 0.42,
+      envMapIntensity: 1.55,
+      clearcoat: metallic ? 0.3 : 0.08,
+      clearcoatRoughness: 0.35,
     })
   }, [color, frame.frameType, frameMat, metallic])
 

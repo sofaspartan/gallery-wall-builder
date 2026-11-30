@@ -1,24 +1,26 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useThree, type ThreeEvent } from '@react-three/fiber'
-import { useGalleryStore } from '../store'
-import { FRAME_COLORS, WALL, type PictureFrame as FrameData } from '../types'
+import { useGalleryStore, type ResizeEdge } from '../store'
+import { FRAME_COLORS, WALL, inchesToWorld, worldToInches, type PictureFrame as FrameData } from '../types'
 import { getArtTexture, getUrlTexture } from '../lib/artTexture'
 
 interface Props {
   frame: FrameData
 }
 
-function mouldingDepth(type: FrameData['frameType']) {
-  if (type === 'simple') return 0.04
-  if (type === 'bezel') return 0.07
-  return 0.09
+/** Moulding depth in inches */
+function mouldingDepthIn(type: FrameData['frameType']) {
+  if (type === 'simple') return 0.5
+  if (type === 'bezel') return 0.85
+  return 1.1
 }
 
-function mouldingWidth(type: FrameData['frameType']) {
-  if (type === 'simple') return 0.06
-  if (type === 'bezel') return 0.1
-  return 0.14
+/** Moulding face width in inches */
+function mouldingWidthIn(type: FrameData['frameType']) {
+  if (type === 'simple') return 0.75
+  if (type === 'bezel') return 1.2
+  return 1.7
 }
 
 export function PictureFrameMesh({ frame }: Props) {
@@ -27,13 +29,21 @@ export function PictureFrameMesh({ frame }: Props) {
   const selectedId = useGalleryStore((s) => s.selectedId)
   const selectFrame = useGalleryStore((s) => s.selectFrame)
   const moveFrame = useGalleryStore((s) => s.moveFrame)
+  const resizeFrame = useGalleryStore((s) => s.resizeFrame)
   const setDragging = useGalleryStore((s) => s.setDragging)
   const isSelected = selectedId === frame.id
 
   const color = FRAME_COLORS.find((c) => c.id === frame.colorId)?.hex ?? '#5c3d2e'
-  const mw = mouldingWidth(frame.frameType)
-  const md = mouldingDepth(frame.frameType)
+  const mwIn = mouldingWidthIn(frame.frameType)
+  const mdIn = mouldingDepthIn(frame.frameType)
+  const mw = inchesToWorld(mwIn)
+  const md = inchesToWorld(mdIn)
+  const w = inchesToWorld(frame.width)
+  const h = inchesToWorld(frame.height)
+  const matInset = inchesToWorld(frame.matWidth)
   const z = WALL.depth / 2 + 0.01
+  const px = inchesToWorld(frame.x)
+  const py = inchesToWorld(frame.y)
 
   const artTexture = useMemo(() => {
     if (frame.artUrl) return getUrlTexture(frame.artUrl)
@@ -41,17 +51,19 @@ export function PictureFrameMesh({ frame }: Props) {
   }, [frame.artId, frame.artUrl])
 
   const isCircle = frame.shape === 'circle'
-  const innerW = Math.max(0.2, frame.width - mw * 2)
-  const innerH = Math.max(0.2, frame.height - mw * 2)
-  const matInset = frame.matWidth
-  const picW = Math.max(0.12, innerW - matInset * 2)
-  const picH = Math.max(0.12, innerH - matInset * 2)
+  const innerW = Math.max(inchesToWorld(1), w - mw * 2)
+  const innerH = Math.max(inchesToWorld(1), h - mw * 2)
+  const picW = Math.max(inchesToWorld(0.75), innerW - matInset * 2)
+  const picH = Math.max(inchesToWorld(0.75), innerH - matInset * 2)
 
-  const dragging = useRef(false)
+  const modeRef = useRef<'idle' | 'drag' | 'resize'>('idle')
+  const edgeRef = useRef<ResizeEdge | null>(null)
   const frameIdRef = useRef(frame.id)
-  frameIdRef.current = frame.id
+  useEffect(() => {
+    frameIdRef.current = frame.id
+  }, [frame.id])
 
-  const projectToWall = (clientX: number, clientY: number) => {
+  const projectToWallInches = (clientX: number, clientY: number) => {
     const rect = gl.domElement.getBoundingClientRect()
     const ndc = new THREE.Vector2(
       ((clientX - rect.left) / rect.width) * 2 - 1,
@@ -62,18 +74,24 @@ export function PictureFrameMesh({ frame }: Props) {
     const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -z)
     const hit = new THREE.Vector3()
     if (!raycaster.ray.intersectPlane(plane, hit)) return null
-    return hit
+    return { x: worldToInches(hit.x), y: worldToInches(hit.y) }
   }
 
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
-      if (!dragging.current) return
-      const hit = projectToWall(e.clientX, e.clientY)
-      if (hit) moveFrame(frameIdRef.current, hit.x, hit.y)
+      if (modeRef.current === 'idle') return
+      const hit = projectToWallInches(e.clientX, e.clientY)
+      if (!hit) return
+      if (modeRef.current === 'drag') {
+        moveFrame(frameIdRef.current, hit.x, hit.y)
+      } else if (modeRef.current === 'resize' && edgeRef.current) {
+        resizeFrame(frameIdRef.current, edgeRef.current, hit.x, hit.y)
+      }
     }
     const onUp = () => {
-      if (!dragging.current) return
-      dragging.current = false
+      if (modeRef.current === 'idle') return
+      modeRef.current = 'idle'
+      edgeRef.current = null
       setDragging(false)
       gl.domElement.style.touchAction = 'auto'
     }
@@ -85,13 +103,21 @@ export function PictureFrameMesh({ frame }: Props) {
       window.removeEventListener('pointerup', onUp)
       window.removeEventListener('pointercancel', onUp)
     }
-    // projectToWall closes over camera/size; rebind when those change
-  }, [camera, gl, moveFrame, setDragging])
+  }, [camera, gl, moveFrame, resizeFrame, setDragging])
 
-  const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
+  const beginDrag = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation()
     selectFrame(frame.id)
-    dragging.current = true
+    modeRef.current = 'drag'
+    setDragging(true)
+    gl.domElement.style.touchAction = 'none'
+  }
+
+  const beginResize = (edge: ResizeEdge) => (e: ThreeEvent<PointerEvent>) => {
+    e.stopPropagation()
+    selectFrame(frame.id)
+    modeRef.current = 'resize'
+    edgeRef.current = edge
     setDragging(true)
     gl.domElement.style.touchAction = 'none'
   }
@@ -111,76 +137,131 @@ export function PictureFrameMesh({ frame }: Props) {
     [frame.matColor],
   )
 
+  const handleVisualR = inchesToWorld(0.65)
+  const handleHitR = inchesToWorld(1.15)
+  const handleOutset = inchesToWorld(0.9)
+  const handleDepth = md + inchesToWorld(0.35)
+
   return (
-    <group ref={group} position={[frame.x, frame.y, z]} onPointerDown={onPointerDown}>
-      {/* Selection halo */}
-      {isSelected && (
-        <mesh position={[0, 0, -0.005]}>
-          {isCircle ? (
-            <ringGeometry args={[Math.max(frame.width, frame.height) / 2 + 0.04, Math.max(frame.width, frame.height) / 2 + 0.08, 64]} />
-          ) : (
-            <planeGeometry args={[frame.width + 0.12, frame.height + 0.12]} />
-          )}
-          <meshBasicMaterial color="#2f5d50" transparent opacity={0.35} />
-        </mesh>
-      )}
-
-      {/* Outer moulding */}
-      {isCircle ? (
-        <CircleFrame
-          outerR={frame.width / 2}
-          innerR={innerW / 2}
-          depth={md}
-          material={frameMat}
-          victorian={frame.frameType === 'victorian'}
-          bezel={frame.frameType === 'bezel'}
-        />
-      ) : (
-        <RectFrame
-          width={frame.width}
-          height={frame.height}
-          moulding={mw}
-          depth={md}
-          material={frameMat}
-          victorian={frame.frameType === 'victorian'}
-          bezel={frame.frameType === 'bezel'}
-        />
-      )}
-
-      {/* Mat */}
-      <mesh position={[0, 0, md * 0.35]} material={matMaterial}>
-        {frame.matShape === 'circle' || isCircle ? (
-          <circleGeometry args={[innerW / 2, 48]} />
-        ) : (
-          <planeGeometry args={[innerW, innerH]} />
+    <group ref={group} position={[px, py, z]}>
+      {/* Drag target — separate from resize handles so picks don't fight */}
+      <group onPointerDown={beginDrag}>
+        {/* Selection halo */}
+        {isSelected && (
+          <mesh position={[0, 0, -0.005]}>
+            {isCircle ? (
+              <ringGeometry
+                args={[
+                  Math.max(w, h) / 2 + inchesToWorld(0.5),
+                  Math.max(w, h) / 2 + inchesToWorld(1),
+                  64,
+                ]}
+              />
+            ) : (
+              <planeGeometry args={[w + inchesToWorld(1.5), h + inchesToWorld(1.5)]} />
+            )}
+            <meshBasicMaterial color="#2f5d50" transparent opacity={0.35} />
+          </mesh>
         )}
-      </mesh>
 
-      {/* Artwork */}
-      <mesh position={[0, 0, md * 0.45]}>
-        {isCircle || frame.matShape === 'circle' ? (
-          <circleGeometry args={[picW / 2, 48]} />
-        ) : (
-          <planeGeometry args={[picW, picH]} />
-        )}
-        <meshStandardMaterial map={artTexture} roughness={0.85} metalness={0} />
-      </mesh>
-
-      {/* Glass glint */}
-      <mesh position={[0, 0, md * 0.5]}>
+        {/* Outer moulding */}
         {isCircle ? (
-          <circleGeometry args={[picW / 2, 48]} />
+          <CircleFrame
+            outerR={w / 2}
+            innerR={innerW / 2}
+            depth={md}
+            material={frameMat}
+            victorian={frame.frameType === 'victorian'}
+            bezel={frame.frameType === 'bezel'}
+          />
         ) : (
-          <planeGeometry args={[picW, picH]} />
+          <RectFrame
+            width={w}
+            height={h}
+            moulding={mw}
+            depth={md}
+            material={frameMat}
+            victorian={frame.frameType === 'victorian'}
+            bezel={frame.frameType === 'bezel'}
+          />
         )}
-        <meshStandardMaterial
-          color="#ffffff"
-          transparent
-          opacity={0.06}
-          roughness={0.1}
-          metalness={0.2}
-        />
-      </mesh>
+
+        {/* Mat */}
+        <mesh position={[0, 0, md * 0.35]} material={matMaterial}>
+          {frame.matShape === 'circle' || isCircle ? (
+            <circleGeometry args={[innerW / 2, 48]} />
+          ) : (
+            <planeGeometry args={[innerW, innerH]} />
+          )}
+        </mesh>
+
+        {/* Artwork */}
+        <mesh position={[0, 0, md * 0.45]}>
+          {isCircle || frame.matShape === 'circle' ? (
+            <circleGeometry args={[picW / 2, 48]} />
+          ) : (
+            <planeGeometry args={[picW, picH]} />
+          )}
+          <meshStandardMaterial map={artTexture} roughness={0.85} metalness={0} />
+        </mesh>
+
+        {/* Glass glint */}
+        <mesh position={[0, 0, md * 0.5]}>
+          {isCircle ? (
+            <circleGeometry args={[picW / 2, 48]} />
+          ) : (
+            <planeGeometry args={[picW, picH]} />
+          )}
+          <meshStandardMaterial
+            color="#ffffff"
+            transparent
+            opacity={0.06}
+            roughness={0.1}
+            metalness={0.2}
+          />
+        </mesh>
+      </group>
+
+      {/* Side resize handles — outside drag group, outset past the frame edge */}
+      {isSelected && (
+        <group>
+          {(
+            [
+              ['e', w / 2 + handleOutset, 0, 'ew-resize'],
+              ['w', -(w / 2 + handleOutset), 0, 'ew-resize'],
+              ['n', 0, h / 2 + handleOutset, 'ns-resize'],
+              ['s', 0, -(h / 2 + handleOutset), 'ns-resize'],
+            ] as [ResizeEdge, number, number, string][]
+          ).map(([edge, hx, hy, cursor]) => (
+            <group key={edge} position={[hx, hy, handleDepth]}>
+              {/* Larger invisible hit target for touch / imprecise clicks */}
+              <mesh
+                onPointerDown={beginResize(edge)}
+                onPointerOver={(e) => {
+                  e.stopPropagation()
+                  document.body.style.cursor = cursor
+                }}
+                onPointerOut={() => {
+                  document.body.style.cursor = 'auto'
+                }}
+              >
+                <sphereGeometry args={[handleHitR, 12, 10]} />
+                <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+              </mesh>
+              <mesh raycast={() => null}>
+                <sphereGeometry args={[handleVisualR, 16, 12]} />
+                <meshStandardMaterial
+                  color="#c4a06a"
+                  emissive="#8a6a3a"
+                  emissiveIntensity={0.25}
+                  roughness={0.4}
+                  metalness={0.35}
+                />
+              </mesh>
+            </group>
+          ))}
+        </group>
+      )}
     </group>
   )
 }
@@ -217,8 +298,14 @@ function RectFrame({
     parts.push(
       { pos: [0, hh - m - inner / 2, depth * 0.65], args: [width - m * 2, inner, depth * 0.5] },
       { pos: [0, -hh + m + inner / 2, depth * 0.65], args: [width - m * 2, inner, depth * 0.5] },
-      { pos: [-hw + m + inner / 2, 0, depth * 0.65], args: [inner, height - m * 2 - inner * 2, depth * 0.5] },
-      { pos: [hw - m - inner / 2, 0, depth * 0.65], args: [inner, height - m * 2 - inner * 2, depth * 0.5] },
+      {
+        pos: [-hw + m + inner / 2, 0, depth * 0.65],
+        args: [inner, height - m * 2 - inner * 2, depth * 0.5],
+      },
+      {
+        pos: [hw - m - inner / 2, 0, depth * 0.65],
+        args: [inner, height - m * 2 - inner * 2, depth * 0.5],
+      },
     )
   }
 
@@ -284,7 +371,14 @@ function CircleFrame({
         <extrudeGeometry
           args={[
             shape,
-            { depth, bevelEnabled: bezel || victorian, bevelThickness: depth * 0.25, bevelSize: (outerR - innerR) * 0.15, bevelSegments: 2, curveSegments: 48 },
+            {
+              depth,
+              bevelEnabled: bezel || victorian,
+              bevelThickness: depth * 0.25,
+              bevelSize: (outerR - innerR) * 0.15,
+              bevelSegments: 2,
+              curveSegments: 48,
+            },
           ]}
         />
       </mesh>

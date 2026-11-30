@@ -4,23 +4,16 @@ import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { useGalleryStore, type ResizeEdge } from '../store'
 import { FRAME_COLORS, WALL, inchesToWorld, worldToInches, type PictureFrame as FrameData } from '../types'
 import { getArtTexture, getUrlTexture } from '../lib/artTexture'
+import {
+  getBrushedMetalMap,
+  getGiltOrnamentMap,
+  isMetallicColor,
+  mouldingDepthInches,
+} from '../lib/frameMaterials'
+import { BezelMoulding, SimpleMoulding, VictorianMoulding } from './FrameMoulding'
 
 interface Props {
   frame: FrameData
-}
-
-/** Moulding depth in inches */
-function mouldingDepthIn(type: FrameData['frameType']) {
-  if (type === 'simple') return 0.5
-  if (type === 'bezel') return 0.85
-  return 1.1
-}
-
-/** Moulding face width in inches */
-function mouldingWidthIn(type: FrameData['frameType']) {
-  if (type === 'simple') return 0.75
-  if (type === 'bezel') return 1.2
-  return 1.7
 }
 
 export function PictureFrameMesh({ frame }: Props) {
@@ -34,8 +27,8 @@ export function PictureFrameMesh({ frame }: Props) {
   const isSelected = selectedId === frame.id
 
   const color = FRAME_COLORS.find((c) => c.id === frame.colorId)?.hex ?? '#5c3d2e'
-  const mwIn = mouldingWidthIn(frame.frameType)
-  const mdIn = mouldingDepthIn(frame.frameType)
+  const mwIn = Math.max(0.25, frame.frameThickness)
+  const mdIn = mouldingDepthInches(frame.frameType, mwIn)
   const mw = inchesToWorld(mwIn)
   const md = inchesToWorld(mdIn)
   const w = inchesToWorld(frame.width)
@@ -150,15 +143,46 @@ export function PictureFrameMesh({ frame }: Props) {
     gl.domElement.style.touchAction = 'none'
   }
 
-  const frameMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
+  const metallic = isMetallicColor(frame.colorId) || frame.frameType === 'bezel' || frame.frameType === 'victorian'
+
+  const frameMat = useMemo(() => {
+    if (frame.frameType === 'bezel') {
+      return new THREE.MeshPhysicalMaterial({
         color,
-        roughness: frame.colorId === 'brass' ? 0.35 : 0.55,
-        metalness: frame.colorId === 'brass' ? 0.65 : 0.08,
-      }),
-    [color, frame.colorId],
-  )
+        map: getBrushedMetalMap(color),
+        roughness: 0.22,
+        metalness: 0.95,
+        envMapIntensity: 1.7,
+        clearcoat: 0.35,
+        clearcoatRoughness: 0.28,
+        reflectivity: 0.9,
+      })
+    }
+    if (frame.frameType === 'victorian') {
+      return new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.3,
+        metalness: metallic ? 0.92 : 0.55,
+        envMapIntensity: 1.35,
+      })
+    }
+    return new THREE.MeshStandardMaterial({
+      color,
+      roughness: metallic ? 0.4 : 0.55,
+      metalness: metallic ? 0.55 : 0.08,
+    })
+  }, [color, frame.frameType, metallic])
+
+  const ornamentMat = useMemo(() => {
+    if (frame.frameType !== 'victorian') return frameMat
+    return new THREE.MeshStandardMaterial({
+      color,
+      map: getGiltOrnamentMap(color),
+      roughness: 0.32,
+      metalness: metallic ? 0.94 : 0.45,
+      envMapIntensity: 1.4,
+    })
+  }, [color, frame.frameType, frameMat, metallic])
 
   const matMaterial = useMemo(
     () => new THREE.MeshStandardMaterial({ color: frame.matColor, roughness: 0.9 }),
@@ -192,25 +216,36 @@ export function PictureFrameMesh({ frame }: Props) {
           </mesh>
         )}
 
-        {/* Outer moulding */}
-        {isCircle ? (
-          <CircleFrame
-            outerR={w / 2}
-            innerR={innerW / 2}
-            depth={md}
-            material={frameMat}
-            victorian={frame.frameType === 'victorian'}
-            bezel={frame.frameType === 'bezel'}
-          />
-        ) : (
-          <RectFrame
+        {/* Outer moulding — profile depends on style; width from frameThickness */}
+        {frame.frameType === 'simple' && (
+          <SimpleMoulding
             width={w}
             height={h}
             moulding={mw}
             depth={md}
             material={frameMat}
-            victorian={frame.frameType === 'victorian'}
-            bezel={frame.frameType === 'bezel'}
+            circle={isCircle}
+          />
+        )}
+        {frame.frameType === 'bezel' && (
+          <BezelMoulding
+            width={w}
+            height={h}
+            moulding={mw}
+            depth={md}
+            material={frameMat}
+            circle={isCircle}
+          />
+        )}
+        {frame.frameType === 'victorian' && (
+          <VictorianMoulding
+            width={w}
+            height={h}
+            moulding={mw}
+            depth={md}
+            material={frameMat}
+            ornamentMaterial={ornamentMat}
+            circle={isCircle}
           />
         )}
 
@@ -298,137 +333,3 @@ export function PictureFrameMesh({ frame }: Props) {
   )
 }
 
-function RectFrame({
-  width,
-  height,
-  moulding,
-  depth,
-  material,
-  victorian,
-  bezel,
-}: {
-  width: number
-  height: number
-  moulding: number
-  depth: number
-  material: THREE.Material
-  victorian: boolean
-  bezel: boolean
-}) {
-  const hw = width / 2
-  const hh = height / 2
-  const m = moulding
-  const parts: { pos: [number, number, number]; args: [number, number, number] }[] = [
-    { pos: [0, hh - m / 2, depth / 2], args: [width, m, depth] },
-    { pos: [0, -hh + m / 2, depth / 2], args: [width, m, depth] },
-    { pos: [-hw + m / 2, 0, depth / 2], args: [m, height - m * 2, depth] },
-    { pos: [hw - m / 2, 0, depth / 2], args: [m, height - m * 2, depth] },
-  ]
-
-  if (bezel) {
-    const inner = m * 0.45
-    parts.push(
-      { pos: [0, hh - m - inner / 2, depth * 0.65], args: [width - m * 2, inner, depth * 0.5] },
-      { pos: [0, -hh + m + inner / 2, depth * 0.65], args: [width - m * 2, inner, depth * 0.5] },
-      {
-        pos: [-hw + m + inner / 2, 0, depth * 0.65],
-        args: [inner, height - m * 2 - inner * 2, depth * 0.5],
-      },
-      {
-        pos: [hw - m - inner / 2, 0, depth * 0.65],
-        args: [inner, height - m * 2 - inner * 2, depth * 0.5],
-      },
-    )
-  }
-
-  return (
-    <group>
-      {parts.map((p, i) => (
-        <mesh key={i} position={p.pos} material={material} castShadow>
-          <boxGeometry args={p.args} />
-        </mesh>
-      ))}
-      {victorian &&
-        [
-          [-hw + m * 0.6, hh - m * 0.6],
-          [hw - m * 0.6, hh - m * 0.6],
-          [-hw + m * 0.6, -hh + m * 0.6],
-          [hw - m * 0.6, -hh + m * 0.6],
-        ].map(([x, y], i) => (
-          <mesh key={`c${i}`} position={[x, y, depth * 0.85]} material={material} castShadow>
-            <sphereGeometry args={[m * 0.55, 16, 12]} />
-          </mesh>
-        ))}
-      {victorian && (
-        <>
-          <mesh position={[0, hh - m * 0.35, depth * 0.9]} material={material}>
-            <boxGeometry args={[width * 0.35, m * 0.35, depth * 0.4]} />
-          </mesh>
-          <mesh position={[0, -hh + m * 0.35, depth * 0.9]} material={material}>
-            <boxGeometry args={[width * 0.35, m * 0.35, depth * 0.4]} />
-          </mesh>
-        </>
-      )}
-    </group>
-  )
-}
-
-function CircleFrame({
-  outerR,
-  innerR,
-  depth,
-  material,
-  victorian,
-  bezel,
-}: {
-  outerR: number
-  innerR: number
-  depth: number
-  material: THREE.Material
-  victorian: boolean
-  bezel: boolean
-}) {
-  const shape = useMemo(() => {
-    const s = new THREE.Shape()
-    s.absarc(0, 0, outerR, 0, Math.PI * 2, false)
-    const hole = new THREE.Path()
-    hole.absarc(0, 0, innerR, 0, Math.PI * 2, true)
-    s.holes.push(hole)
-    return s
-  }, [outerR, innerR])
-
-  return (
-    <group>
-      <mesh position={[0, 0, depth / 2]} material={material} castShadow>
-        <extrudeGeometry
-          args={[
-            shape,
-            {
-              depth,
-              bevelEnabled: bezel || victorian,
-              bevelThickness: depth * 0.25,
-              bevelSize: (outerR - innerR) * 0.15,
-              bevelSegments: 2,
-              curveSegments: 48,
-            },
-          ]}
-        />
-      </mesh>
-      {victorian &&
-        Array.from({ length: 8 }).map((_, i) => {
-          const a = (i / 8) * Math.PI * 2
-          const r = (outerR + innerR) / 2
-          return (
-            <mesh
-              key={i}
-              position={[Math.cos(a) * r, Math.sin(a) * r, depth * 0.95]}
-              material={material}
-              castShadow
-            >
-              <sphereGeometry args={[(outerR - innerR) * 0.35, 12, 10]} />
-            </mesh>
-          )
-        })}
-    </group>
-  )
-}

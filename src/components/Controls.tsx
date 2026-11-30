@@ -317,17 +317,22 @@ export function Controls() {
                   ['square', 'Square'],
                   ['circle', 'Circle'],
                 ] as [MatShape, string][]
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={selected.matShape === id ? 'chip active' : 'chip'}
-                  onClick={() => updateFrame(selected.id, { matShape: id })}
-                >
-                  {label}
-                </button>
-              ))}
+              )
+                .filter(([id]) => selected.shape !== 'circle' || id === 'circle')
+                .map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={selected.matShape === id ? 'chip active' : 'chip'}
+                    onClick={() => updateFrame(selected.id, { matShape: id })}
+                  >
+                    {label}
+                  </button>
+                ))}
             </div>
+            {selected.shape === 'circle' && (
+              <p className="hint">Circle frames use a circular mat opening only.</p>
+            )}
             <div className="mat-colors">
               {['#f3efe6', '#1a1a1a', '#dce6e0', '#f0e0d0', '#2c3a4a'].map((hex) => (
                 <button

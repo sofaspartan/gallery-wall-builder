@@ -197,6 +197,10 @@ export const useGalleryStore = create<GalleryState>((set, get) => ({
         if (patch.shape && !patch.matShape) {
           next.matShape = patch.shape === 'circle' ? 'circle' : patch.shape
         }
+        // Circle frames only support circular mat openings
+        if (next.shape === 'circle') {
+          next.matShape = 'circle'
+        }
         // Re-clamp position after size change so frame stays on wall
         const clamped = clampManual(next, next.x, next.y)
         next.x = clamped.x

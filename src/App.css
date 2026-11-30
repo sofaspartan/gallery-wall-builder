@@ -129,6 +129,11 @@
   color: #f7f3ea;
 }
 
+.chip:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .thumb {
   width: 2rem;
   height: 2rem;

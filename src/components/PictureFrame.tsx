@@ -51,10 +51,38 @@ export function PictureFrameMesh({ frame }: Props) {
   }, [frame.artId, frame.artUrl])
 
   const isCircle = frame.shape === 'circle'
+  // Mat shape only controls the picture opening; circle frames always use a circle cutout.
+  const effectiveMatShape = isCircle ? 'circle' : frame.matShape
   const innerW = Math.max(inchesToWorld(1), w - mw * 2)
   const innerH = Math.max(inchesToWorld(1), h - mw * 2)
-  const picW = Math.max(inchesToWorld(0.75), innerW - matInset * 2)
-  const picH = Math.max(inchesToWorld(0.75), innerH - matInset * 2)
+  const minOpening = inchesToWorld(0.75)
+
+  // Opening size from mat border inset; square/circle openings letterbox inside rect frames.
+  let picW: number
+  let picH: number
+  let picR: number
+  if (effectiveMatShape === 'circle') {
+    const diameter = Math.max(minOpening, Math.min(innerW, innerH) - matInset * 2)
+    picW = diameter
+    picH = diameter
+    picR = diameter / 2
+  } else if (effectiveMatShape === 'square') {
+    const side = Math.max(minOpening, Math.min(innerW, innerH) - matInset * 2)
+    picW = side
+    picH = side
+    picR = side / 2
+  } else {
+    picW = Math.max(minOpening, innerW - matInset * 2)
+    picH = Math.max(minOpening, innerH - matInset * 2)
+    picR = Math.min(picW, picH) / 2
+  }
+
+  const openingIsCircle = effectiveMatShape === 'circle'
+  // Slightly oversized so the board tucks under the moulding (no wall seam at the lip)
+  const matBoardPad = inchesToWorld(0.08)
+  const matBoardW = innerW + matBoardPad * 2
+  const matBoardH = innerH + matBoardPad * 2
+  const matBoardR = innerW / 2 + matBoardPad
 
   const modeRef = useRef<'idle' | 'drag' | 'resize'>('idle')
   const edgeRef = useRef<ResizeEdge | null>(null)
@@ -186,29 +214,33 @@ export function PictureFrameMesh({ frame }: Props) {
           />
         )}
 
-        {/* Mat */}
-        <mesh position={[0, 0, md * 0.35]} material={matMaterial}>
-          {frame.matShape === 'circle' || isCircle ? (
-            <circleGeometry args={[innerW / 2, 48]} />
+        {/* Mat board — always fills the frame opening; cutout shape is the artwork */}
+        <mesh
+          key={`mat-${isCircle ? 'circle' : 'rect'}`}
+          position={[0, 0, md * 0.35]}
+          material={matMaterial}
+        >
+          {isCircle ? (
+            <circleGeometry args={[matBoardR, 48]} />
           ) : (
-            <planeGeometry args={[innerW, innerH]} />
+            <planeGeometry args={[matBoardW, matBoardH]} />
           )}
         </mesh>
 
-        {/* Artwork */}
-        <mesh position={[0, 0, md * 0.45]}>
-          {isCircle || frame.matShape === 'circle' ? (
-            <circleGeometry args={[picW / 2, 48]} />
+        {/* Artwork — opening follows mat shape (square letterboxes in a rect frame) */}
+        <mesh key={`art-${effectiveMatShape}-${picW.toFixed(4)}-${picH.toFixed(4)}`} position={[0, 0, md * 0.45]}>
+          {openingIsCircle ? (
+            <circleGeometry args={[picR, 48]} />
           ) : (
             <planeGeometry args={[picW, picH]} />
           )}
           <meshStandardMaterial map={artTexture} roughness={0.85} metalness={0} />
         </mesh>
 
-        {/* Glass glint */}
-        <mesh position={[0, 0, md * 0.5]}>
-          {isCircle ? (
-            <circleGeometry args={[picW / 2, 48]} />
+        {/* Glass glint — matches artwork opening */}
+        <mesh key={`glass-${effectiveMatShape}`} position={[0, 0, md * 0.5]}>
+          {openingIsCircle ? (
+            <circleGeometry args={[picR, 48]} />
           ) : (
             <planeGeometry args={[picW, picH]} />
           )}

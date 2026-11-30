@@ -4,12 +4,7 @@ import { useThree, type ThreeEvent } from '@react-three/fiber'
 import { useGalleryStore, type ResizeEdge } from '../store'
 import { FRAME_COLORS, WALL, inchesToWorld, worldToInches, type PictureFrame as FrameData } from '../types'
 import { getArtTexture, getUrlTexture } from '../lib/artTexture'
-import {
-  getBrushedMetalMap,
-  getGiltOrnamentMap,
-  isMetallicColor,
-  mouldingDepthInches,
-} from '../lib/frameMaterials'
+import { mouldingDepthInches } from '../lib/frameMaterials'
 import { BezelMoulding, SimpleMoulding, VictorianMoulding } from './FrameMoulding'
 
 interface Props {
@@ -143,50 +138,16 @@ export function PictureFrameMesh({ frame }: Props) {
     gl.domElement.style.touchAction = 'none'
   }
 
-  const metallic = isMetallicColor(frame.colorId) || frame.frameType === 'bezel' || frame.frameType === 'victorian'
-
-  const frameMat = useMemo(() => {
-    if (frame.frameType === 'bezel') {
-      return new THREE.MeshPhysicalMaterial({
+  // Flat finish — same as pre-sheen materials (no maps / clearcoat / boosted metal)
+  const frameMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
         color,
-        map: getBrushedMetalMap(color),
-        roughness: 0.22,
-        metalness: 0.95,
-        envMapIntensity: 1.7,
-        clearcoat: 0.35,
-        clearcoatRoughness: 0.28,
-        reflectivity: 0.9,
-      })
-    }
-    if (frame.frameType === 'victorian') {
-      return new THREE.MeshPhysicalMaterial({
-        color,
-        roughness: metallic ? 0.28 : 0.45,
-        metalness: metallic ? 0.93 : 0.4,
-        envMapIntensity: 1.5,
-        clearcoat: metallic ? 0.25 : 0.05,
-        clearcoatRoughness: 0.4,
-      })
-    }
-    return new THREE.MeshStandardMaterial({
-      color,
-      roughness: metallic ? 0.4 : 0.55,
-      metalness: metallic ? 0.55 : 0.08,
-    })
-  }, [color, frame.frameType, metallic])
-
-  const ornamentMat = useMemo(() => {
-    if (frame.frameType !== 'victorian') return frameMat
-    return new THREE.MeshPhysicalMaterial({
-      color,
-      map: getGiltOrnamentMap(color),
-      roughness: metallic ? 0.3 : 0.48,
-      metalness: metallic ? 0.94 : 0.42,
-      envMapIntensity: 1.55,
-      clearcoat: metallic ? 0.3 : 0.08,
-      clearcoatRoughness: 0.35,
-    })
-  }, [color, frame.frameType, frameMat, metallic])
+        roughness: frame.colorId === 'brass' ? 0.35 : 0.55,
+        metalness: frame.colorId === 'brass' ? 0.65 : 0.08,
+      }),
+    [color, frame.colorId],
+  )
 
   const matMaterial = useMemo(
     () => new THREE.MeshStandardMaterial({ color: frame.matColor, roughness: 0.9 }),
@@ -248,7 +209,7 @@ export function PictureFrameMesh({ frame }: Props) {
             moulding={mw}
             depth={md}
             material={frameMat}
-            ornamentMaterial={ornamentMat}
+            ornamentMaterial={frameMat}
             circle={isCircle}
           />
         )}

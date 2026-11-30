@@ -48,11 +48,11 @@ export function Scene() {
         gl={{ antialias: true, alpha: true }}
         onPointerMissed={() => useGalleryStore.getState().selectFrame(null)}
       >
-        <ambientLight intensity={0.48} />
+        <ambientLight intensity={0.55} />
         <directionalLight
           castShadow
           position={[3.5, 4.5, 6]}
-          intensity={1.45}
+          intensity={1.35}
           shadow-mapSize={[1024, 1024]}
           shadow-camera-far={20}
           shadow-camera-left={-6}
@@ -60,8 +60,7 @@ export function Scene() {
           shadow-camera-top={5}
           shadow-camera-bottom={-5}
         />
-        <directionalLight position={[-4, 2, 3]} intensity={0.4} color="#fff2e0" />
-        <directionalLight position={[0, 1.2, 7]} intensity={0.55} color="#ffffff" />
+        <directionalLight position={[-4, 2, 3]} intensity={0.35} color="#fff2e0" />
         <Suspense fallback={null}>
           <Gallery />
           <ContactShadows
@@ -71,7 +70,7 @@ export function Scene() {
             blur={2.5}
             far={6}
           />
-          <Environment preset="studio" environmentIntensity={0.85} />
+          <Environment preset="apartment" environmentIntensity={0.35} />
         </Suspense>
         <OrbitControls
           enablePan={false}
